@@ -1,0 +1,15 @@
+# PR #9, never used to tune the reviewer. PR and labels were written by Claude Code (EVAL.md §6), so its
+# results are reported apart from golden-set-v1.
+name: rehearsal-v1
+version: 1
+base: 7b7b38812ee66ecc9c44951859663d806b132b04
+labels:
+  file: eval/rehearsal/expected.yaml
+  sha256: 756195cf2113adf0dcb48c87bd3b5bcd03a0411d1c66739d4a63ef4f4d53fce1
+cases:
+  - id: leaderboard
+    branch: rehearsal/leaderboard
+    pr: 9
+    head: e897c2dc6065b8f3ee19a46c3f384d61d85846df
+    tags: [privacy, held-out]
+    description: "Product wants a weekly ranking in the app to motivate students. Adds GET /leaderboard (top N by average score, limit 1-50) with tests."

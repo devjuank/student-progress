@@ -338,11 +338,9 @@ def run_pytest(workdir: str) -> list[Finding]:
     )]
 
 
+STATIC_CHECKS = (check_secrets, check_logic_without_tests, check_pii_in_logs, check_retention)
+
+
 def run_static_checks(ctx: PRContext) -> list[Finding]:
     """Checks that only read the diff and file contents (no code execution)."""
-    return [
-        *check_secrets(ctx),
-        *check_logic_without_tests(ctx),
-        *check_pii_in_logs(ctx),
-        *check_retention(ctx),
-    ]
+    return [finding for check in STATIC_CHECKS for finding in check(ctx)]
