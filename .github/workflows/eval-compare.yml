@@ -1,0 +1,70 @@
+# Full model comparison. Expensive, so it is manual and waits for approval in the `llm-eval` environment.
+name: eval-compare
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Comma-separated keys of eval/config/models.yaml
+        default: opus,sonnet
+        required: true
+      dataset:
+        description: Dataset in eval/datasets
+        default: golden-set-v1
+        required: true
+      runs:
+        description: Repetitions per model (the gate needs at least 3)
+        default: "3"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: llm-eval
+    env:  # inputs go through the environment, never into the script text
+      MODELS: ${{ inputs.models }}
+      DATASET: ${{ inputs.dataset }}
+      RUNS: ${{ inputs.runs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-eval.txt
+      - name: Run every model on the same cases
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SELF_HOSTED_MODEL: ${{ vars.SELF_HOSTED_MODEL }}
+          SELF_HOSTED_BASE_URL: ${{ vars.SELF_HOSTED_BASE_URL }}
+          SELF_HOSTED_API_KEY: ${{ secrets.SELF_HOSTED_API_KEY }}
+        run: python -m harness run --models "$MODELS" --dataset "$DATASET" --runs "$RUNS" --name "compare-$GITHUB_RUN_ID"
+      - name: Compare
+        run: python -m harness compare eval/reports/*.json --summary "$GITHUB_STEP_SUMMARY"
+      - name: Gate each model (informative; a candidate may fail)
+        run: |
+          for report in eval/reports/*.json; do
+            python -m harness gate "$report" --summary "$GITHUB_STEP_SUMMARY" \
+              || echo "::warning title=Regression gate::$report does not pass"
+          done
+      - name: Publish to Langfuse (optional)
+        if: ${{ !cancelled() && vars.LANGFUSE_BASE_URL != '' }}
+        continue-on-error: true
+        env:
+          LANGFUSE_BASE_URL: ${{ vars.LANGFUSE_BASE_URL }}
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+          LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+        run: for report in eval/reports/*.json; do python -m harness publish "$report"; done
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: eval-compare
+          path: eval/reports/
+          if-no-files-found: ignore
