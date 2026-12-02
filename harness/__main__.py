@@ -1,4 +1,4 @@
-"""Evaluation harness: python -m harness <run|gate|compare|promote|sync-dataset|publish>.
+"""Evaluation harness: python -m harness <run|retry|gate|compare|promote|sync-dataset|publish>.
 
 Exit codes: 0 ok · 1 regression (gate) or failed publish · 2 configuration error.
 """
@@ -48,6 +48,22 @@ def cmd_run(args) -> int:
     return 0
 
 
+def cmd_retry(args) -> int:
+    report = load_report(args.report)
+    if report["langfuse"]["published"]:
+        raise gate.GateConfigError("the report is already published; run a new experiment instead")
+    if report["profile"] != "llm":
+        raise gate.GateConfigError("a deterministic report has no LLM calls to retry")
+    provider = runner.make_providers([report["model"]["key"]])[report["model"]["key"]]
+    if provider.model_name() != report["model"]["name"]:
+        raise gate.GateConfigError("the model configuration changed since the report")
+    retried = runner.retry_errors(report, load_dataset(report["dataset"]["name"]), provider)
+    runner.save_report(report, Path(args.report))
+    print(render.report_summary(report))
+    print("retried: " + (", ".join(retried) or "nothing to retry"))
+    return 0
+
+
 def cmd_gate(args) -> int:
     report = load_report(args.report)
     baseline = None if args.no_baseline else gate.load_baseline(report)
@@ -74,6 +90,9 @@ def cmd_promote(args) -> int:
     report = load_report(args.report)
     if report["git_dirty"] and not args.allow_dirty:
         raise gate.GateConfigError("the report was produced with uncommitted changes, so it is not reproducible")
+    errors = report["summary"]["execution_error_rate"]
+    if errors is None or errors["max"] > 0:
+        raise gate.GateConfigError("the report has execution errors; fix them or use `python -m harness retry`")
     if report["runs"] < gate.load_profile(report["profile"])["min_runs"]:
         raise gate.GateConfigError("not enough repetitions for a baseline")
     path = gate.baseline_path(report)
@@ -113,6 +132,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--runs", type=int, default=3, choices=range(1, 11), metavar="1-10")
     run.add_argument("--name", required=True, help="experiment name")
     run.add_argument("--publish", action="store_true", help="also publish to Langfuse (never fails the run)")
+
+    retry = command("retry", cmd_retry, "repeat the cases of a report whose LLM call got no answer (timeouts...)")
+    retry.add_argument("report")
 
     check = command("gate", cmd_gate, "check a report against thresholds and baseline")
     check.add_argument("report")

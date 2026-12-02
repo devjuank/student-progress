@@ -111,6 +111,12 @@ def test_cli_exit_codes(tmp_path, monkeypatch, capsys):
     assert "SECRET" not in (tmp_path / "synthetic-v1.llm.json").read_text()
 
 
+def test_report_with_execution_errors_is_not_promoted(tmp_path):
+    path = tmp_path / "r.json"
+    path.write_text(json.dumps(report([case("a")], [llm_failure()], [record()], [record()])))
+    assert cli.main(["promote", str(path)]) == 2
+
+
 def test_dirty_report_is_not_promoted(tmp_path):
     dirty = {**report(CASES, GOOD, GOOD, GOOD), "git_dirty": True}
     path = tmp_path / "r.json"

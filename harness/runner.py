@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from harness.dataset import Dataset, check_commits
+from harness.dataset import Dataset, DatasetError, check_commits
 from harness.evaluators import aggregate, evaluate_case, summarize
 from reviewer import cli, llm
 from reviewer.diff import load_pr
@@ -102,6 +102,34 @@ def run_experiment(name: str, dataset: Dataset, model_key: str, provider: ModelP
         "repetitions": repetitions,
         "langfuse": {"published": False},
     }
+
+
+def retriable(record: dict) -> bool:
+    """Only calls that got no answer (timeout, connection, rate limit). A model that answers badly is a result."""
+    return bool(record["llm_error"]) and not record["llm_error"].startswith("LLMReviewError")
+
+
+def retry_errors(report: dict, dataset: Dataset, provider: ModelProvider) -> list[str]:
+    """Runs again the cases whose LLM call got no answer, in place, and records which ones."""
+    if dataset.hash != report["dataset"]["hash"] or llm.PROMPT_VERSION != report["prompt_version"]:
+        raise DatasetError("the dataset or the prompt changed since the report; run a new experiment")
+    if subprocess.run(["git", "diff", "--quiet", report["git_sha"], "--", "reviewer"]).returncode:
+        raise DatasetError("the reviewer changed since the report; run a new experiment")
+    check_commits(dataset)
+    by_id, retried = {c.id: c for c in dataset.cases}, []
+    for repetition in report["repetitions"]:
+        records, scores = repetition["records"], repetition["scores"]
+        for case_id in [c for c, record in records.items() if retriable(record)]:
+            case, previous = by_id[case_id], records[case_id]["llm_error"].split(":")[0]
+            tools = run_shared_tools(Dataset(**{**vars(dataset), "cases": [case]}))
+            records[case_id] = run_case(dataset, case, tools[case_id], provider)
+            scores[case_id] = evaluate_case(case, records[case_id])
+            retried.append(f"run {repetition['index']}: {case_id} ({previous})")
+        repetition |= aggregate(dataset.cases, records, scores)
+    report["summary"] = summarize(report["repetitions"])
+    report["undefined"] = {k: v for rep in report["repetitions"] for k, v in rep["undefined"].items()}
+    report["retried"] = report.get("retried", []) + retried
+    return retried
 
 
 def report_path(report: dict, directory: str = REPORTS_DIR) -> Path:

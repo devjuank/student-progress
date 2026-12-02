@@ -47,7 +47,7 @@ def to_baseline(report: dict) -> dict:
     """What a baseline needs: metadata, metrics and decisions. No finding text."""
     keys = ("schema", "experiment", "created", "git_sha", "git_dirty", "profile", "prompt_version", "dataset", "model",
             "runs", "summary")
-    return {**{k: report[k] for k in keys}, "decisions": decisions(report)}
+    return {**{k: report[k] for k in keys}, "retried": report.get("retried", []), "decisions": decisions(report)}
 
 
 def decisions(report: dict) -> dict[str, list[str]]:

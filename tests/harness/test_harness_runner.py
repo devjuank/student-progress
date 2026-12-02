@@ -107,6 +107,33 @@ def test_model_failure_is_recorded_with_its_cost_and_the_rest_continues(project)
     assert result["repetitions"][0]["metrics"]["cost_usd_total"] == pytest.approx(0.04)  # 3 failed attempts + 1
 
 
+def test_retry_repeats_only_calls_without_an_answer(project):
+    class Flaky(FakeProvider):
+        down = True
+
+        def generate(self, messages):
+            if "str(customer)" in messages[1]["content"] and self.down:
+                raise TimeoutError("no answer")
+            return super().generate(messages)
+
+    dataset, provider = load_dataset("mini-v1"), Flaky(detect_leak)
+    path, = runner.run_all("exp", dataset, {"m": provider}, runs=1)
+    result = json.loads(path.read_text())
+    assert result["summary"]["execution_error_rate"]["max"] == 0.5
+    provider.down, calls = False, len(provider.prompts)
+    assert runner.retry_errors(result, dataset, provider) == ["run 1: leak (TimeoutError)"]
+    assert len(provider.prompts) == calls + 1  # the case that worked is not repeated
+    assert result["summary"]["execution_error_rate"]["max"] == 0 and result["summary"]["s1_recall"]["min"] == 1.0
+
+
+def test_invalid_model_answers_are_not_retried(project):
+    dataset, provider = load_dataset("mini-v1"), FakeProvider(lambda _: "not json")
+    path, = runner.run_all("exp", dataset, {"m": provider}, runs=1)
+    result = json.loads(path.read_text())
+    assert runner.retry_errors(result, dataset, provider) == []
+    assert result["summary"]["execution_error_rate"]["max"] == 1.0
+
+
 def test_crash_in_one_case_does_not_stop_the_experiment(project, monkeypatch):
     original = runner.cli.run
 

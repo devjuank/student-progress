@@ -38,6 +38,8 @@ def report_summary(report: dict) -> str:
     totals = [f"{name} {_stats(report['summary'][name])}" for name in
               ("finding_tp", "finding_fp", "finding_fn", "pr_tp", "pr_fp", "pr_tn", "pr_fn", "pr_error")]
     lines += ["", "Counts: " + " · ".join(totals)]
+    if report.get("retried"):
+        lines += ["", "Retried after a transport error: " + "; ".join(report["retried"])]
     undefined = {k: v for k, v in report["undefined"].items() if k in COMPARED}
     if undefined:
         lines += ["", "Not computable: " + "; ".join(f"{k} ({v})" for k, v in undefined.items())]
