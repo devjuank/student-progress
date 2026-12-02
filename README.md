@@ -11,6 +11,7 @@ reviews every pull request against `TEAM-STANDARDS.md` and decides to **block**,
 | `EVAL.md` | Results against the human ground truth, failure analysis, trust policy |
 | `DECISIONS.md` | Architecture decisions (ADRs) and what was left out |
 | `AI-USAGE.md` | How AI tools were used to build this |
+| `docs/EVALUATION.md` | Continuous evaluation: compare models, regression gate, Langfuse, CI |
 
 ## Quick start (≈10 minutes)
 
@@ -54,6 +55,16 @@ python -m reviewer.eval --runs 3 --note "stability"      # decision stability, ~
 Prints a per-PR table (expected vs gate decision, TP/FP/FN) and precision, recall, decision
 accuracy, cost and latency; saves every finding to `eval/runs/` and appends a line to
 `eval/eval_history.jsonl`. The ground truth is `eval/ground_truth.yaml`.
+
+### Compare models and check for regressions
+
+```bash
+python -m harness run --models none --runs 1 --name check         # free, no key
+python -m harness gate eval/reports/check--none.json              # exit 1 on a regression
+python -m harness run --models opus,sonnet --runs 3 --name compare    # ~$1.25
+```
+
+Thresholds, baselines, self-hosted Langfuse and CI are explained in `docs/EVALUATION.md`.
 
 ### Configuration
 
@@ -110,8 +121,11 @@ reviewer/
   llm.py                 LLM review through LiteLLM (prompt, validation, retries, cost)
   policy.py              merge/dedupe and block/review/comment/approve decision
   report.py              PR comment / job summary
+  providers.py           model providers: Anthropic and OpenAI-compatible servers
   telemetry.py           metadata-only JSONL per run
   eval.py                eval harness: python -m reviewer.eval
-eval/                    ground truth, eval runs and history
-tests/reviewer/          reviewer tests (synthetic PRs, fake LLM)
+harness/                 model comparison, regression gate, Langfuse publishing: python -m harness
+eval/                    ground truth, datasets, thresholds, baselines, eval runs and history
+infra/langfuse/          self-hosted Langfuse (Docker Compose)
+tests/                   service, reviewer and harness tests (synthetic PRs, fake LLM)
 ```

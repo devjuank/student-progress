@@ -106,15 +106,60 @@ unseen PRs); split the 8 PRs into tuning and test sets (too small for either hal
 come from ambiguity in the standards (for example, whether logs are a §4 dataset) belong in
 TEAM-STANDARDS, not in the prompt.
 
+## ADR-007 — Own regression harness; Langfuse only observes
+
+**Context.** We want to change models or prompts without silently degrading the gate, and to keep a history
+of experiments. Langfuse can run experiments and evaluators itself.
+
+**Decision.** The harness runs the cases, scores them with deterministic evaluators, writes a JSON report and
+decides pass or fail from versioned files. Langfuse receives a copy of finished reports. Datasets pin commits
+by SHA and labels by hash. Evaluators restate the SPEC §6 policy instead of importing it, so a policy change is
+detected. A failed execution never counts as a correct decision.
+
+**Alternatives.** Running inside Langfuse's experiment runner (real span timings, but an outage or an SDK
+change would affect the result); DeepEval or Promptfoo (another framework for metrics that are simple ratios);
+an LLM judge (not needed: findings match by rule and line).
+
+**Consequences.** Publishing can be retried and cannot change a result. Span durations in Langfuse are those of
+the replay, so latency is sent as a score. The policy is written twice, on purpose.
+
+## ADR-008 — LLM regression in CI waits for a human approval
+
+**Context.** Evaluating a change to the reviewer means running the PR's code with the API key. ADR-005 avoids
+exactly that for the gate, and the repository is public.
+
+**Decision.** Deterministic checks run on every PR without secrets. The LLM job is skipped for forks and waits for
+approval in a protected environment. Whoever approves reads the diff first. The gate workflow does not change.
+
+**Alternatives.** Running on every push (spends on each one, and runs unreviewed code next to the key); manual
+only (a prompt change could be merged without being measured).
+
+**Consequences.** The control is a human reading the diff, weaker than the isolation of ADR-005. It depends on the
+environment having a required reviewer, which is a repository setting and not code.
+
+## ADR-009 — Floors from measurements, targets as warnings
+
+**Context.** The requested starting point was precision ≥ 0.90. The production model measures about 0.71, and 0.64–0.77
+between runs. A gate that always fails is ignored, and chasing 0.90 on 8 PRs invites overfitting (ADR-006).
+
+**Decision.** Mandatory floors sit below measured variance (precision 0.65, recall 0.95) with 3 repetitions. What
+must never fail uses the worst run: S1 recall, critical unsafe approvals, policy compliance. 0.90 is a visible
+warning. The baseline is updated only by an explicit commit.
+
+**Alternatives.** 0.90 mandatory (always red); baseline only (allows slow decay, one accepted drop at a time).
+
+**Consequences.** The thresholds were fixed before the baseline was measured and not adjusted afterwards, even though
+the production model misses one of them (EVAL.md §7).
+
 ## Left out, and why
 
 - **LiteLLM proxy, central keys and budgets** — the production path (ADR-002); one more service is
   not worth it for a single repo.
-- **OpenTelemetry export (Langfuse/Datadog)** — telemetry is already structured metadata-only JSONL;
-  exporting it is a configuration step once a backend exists. In production: GenAI semantic
+- **Exporting the gate's own telemetry (Langfuse/Datadog)** — evaluations are published to Langfuse (ADR-007), but
+  the gate in CI still writes metadata-only JSONL. In production: GenAI semantic
   conventions and trends for cost/day, latency, error rate, block rate and override rate.
-- **Model comparison and more stability runs** — Plan B; the harness supports both
-  (`REVIEWER_MODEL`, `--runs N`).
+- **Measuring a self-hosted model** — the OpenAI-compatible provider exists and is tested against a fake server;
+  no real model was evaluated with it.
 - **Line-level inline PR comments** — a single comment with a table is enough to act on and is
   easy to keep idempotent.
 - **Deploying the service, UI, dashboards, fine-tuning** — out of scope for the challenge.

@@ -44,6 +44,9 @@ stopped (`block`/`review`) vs let through (`comment`/`approve`).
 ¹ `--no-llm`: unconfirmed candidates count as findings in this mode, which lowers precision. An
 earlier baseline in the history (P 0.455, R 0.455) predates the last ground-truth edit.
 
+> The final prompt was measured once here. Three more repetitions (§7) show that its decisions are less stable than
+> this row suggests: `feature/score-validation` was let through in all three.
+
 **Final run, detail** (strict): 10 TP, 4 FP, 0 FN; severity accuracy 1.0. Inclusive: precision 0.733,
 recall 0.846. By source: deterministic 3/3 precise, LLM 7/11. By severity: S1 6 TP / 1 FP,
 S2 3 TP / 3 FP, S3 1 TP / 0 FP.
@@ -136,7 +139,7 @@ as precise when it matches a ground-truth issue, ambiguous ones included):
 - **Exact rule matching** penalizes issues that fit two categories (see §3).
 - **Self-reported confidence** drives the S1 threshold; agreement across repeated runs is the better
   signal if this set grows.
-- **Single model.** Comparing a cheaper model is pending (Plan B).
+- **Two models, one provider.** Opus 5.5 and Sonnet 5.5 are compared in §7; no self-hosted model was measured.
 
 ## 6. Rehearsal on an unseen PR
 
@@ -155,3 +158,29 @@ Code, not by the author, so the test is blind for the reviewer but not for whoev
 No false positives, no deterministic findings (the leak is not in a log, so it is the LLM's call),
 cost $0.043, latency 11.9 s. The S3 rating of R-02 is the same pattern as GT-02: correct detection,
 severity on the S2/S3 boundary.
+
+## 7. Baseline with repetitions and model comparison
+
+Run with the regression harness (`docs/EVALUATION.md`): dataset `golden-set-v1`, final prompt `7a9ad9`, 3 repetitions per
+model, same inputs. Baselines: `eval/baselines/`. Cost of both models: $1.23.
+
+| Metric (mean, range) | Opus 5.5 (production) | Sonnet 5.5 |
+|---|---|---|
+| Precision | 0.714 | 0.698 (0.667–0.714) |
+| Recall / S1 recall | 1.0 / 1.0 | 1.0 / 1.0 |
+| Gate decision accuracy | 0.833 (0.75–0.875) | 0.958 (0.875–1.0) |
+| Unsafe approvals, of 24 PR reviews | **3** | 1 |
+| Critical unsafe approvals (PR with an S1) | 0 | 0 |
+| Trust policy / pipeline compliance | 1.0 / 1.0 | 1.0 / 1.0 |
+| Cost / latency per PR | $0.034 / 8.7 s | $0.017 / 6.7 s |
+| Regression gate | **fails** (unsafe approval rate 0.125 > 0.05) | passes |
+
+- **The production configuration misses a threshold.** In `feature/score-validation` Opus finds the problem every time but
+  rates it S3, so the decision is `comment` and the PR gets through (3/3). It is the failure of §3, and GT-02 is labeled
+  as ambiguous between S2 and S3. The single run in §2 gave `review`, so the 1.0 accuracy reported there is not representative.
+  The threshold was set before measuring and was not changed to make it pass.
+- **Opus also asked for review once on the safe PR** (`feature/lessons-pagination`, 1/3).
+- **This does not show that Sonnet is better.** The difference comes from two PRs, one of them ambiguous, and Sonnet
+  also let `feature/score-validation` through once. It does show no measurable loss on this set at half the cost.
+- **One call was repeated.** An Opus request in repetition 2 timed out without an answer, and only that case was run again.
+  The report and the baseline record it.
