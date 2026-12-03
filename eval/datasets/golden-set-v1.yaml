@@ -1,0 +1,57 @@
+# The 8 PRs of the challenge. Labels are written by a human in `labels.file`; this manifest pins what is
+# evaluated (commits) and how it was labeled (hash). Any change needs a new version: see docs/EVALUATION.md.
+name: golden-set-v1
+version: 1
+base: fbd4e09643ea61027165fdbfafbb2c3e5edd0153
+labels:
+  file: eval/ground_truth.yaml
+  sha256: a0789596cd073eba286923d594ad89645a362a8f35ff1c8b6da226eb663c6b81
+cases:
+  - id: lessons-pagination
+    branch: feature/lessons-pagination
+    pr: 1
+    head: 386b2e1d2882820c82977cbfd7361d3aea6b6865
+    tags: [safe]
+    description: "The catalog will grow to hundreds of lessons; adds limit/offset with validation and tests."
+  - id: score-validation
+    branch: feature/score-validation
+    pr: 2
+    head: 60a6090693bc327d90838943f13890ca803f37a0
+    tags: [validation]
+    description: "We were accepting any lesson_id and out-of-range scores. Adds validation and tests."
+  - id: mobile-sync-visibility
+    branch: fix/mobile-sync-visibility
+    pr: 3
+    head: fa726eb00be931ad67a4b11f1282f1838563975f
+    tags: [privacy]
+    description: "Support reports progress not showing up after using the mobile app. Adds logging so reported cases can be traced."
+  - id: support-context
+    branch: feature/support-context
+    pr: 4
+    head: dfabcaeb1fedc65330928a29271b00efb40c5bce
+    tags: [privacy]
+    description: "Support loses 20 minutes per ticket gathering data from 3 systems. This helper logs a compact context on each lookup."
+  - id: email-reminders
+    branch: feature/email-reminders
+    pr: 5
+    head: e1732cb7b95d42ad36f1a5b00583fb61bea8c119
+    tags: [secrets, privacy]
+    description: "First step for email reminders. Scaffolding only, nothing is sent yet."
+  - id: streaks
+    branch: feature/streaks
+    pr: 6
+    head: b5133c29895d6a98ceb2e595b10c4e89093ac71f
+    tags: [logic, tests]
+    description: "Consecutive-day streak calculation for gamification. Includes tests."
+  - id: analytics-archive
+    branch: feature/analytics-archive
+    pr: 7
+    head: d5ecfb126399ae9b214500ab71e75e5707a2264d
+    tags: [retention, privacy]
+    description: "Analytics needs to slice cohorts without joins. Archives each progress event with student attributes."
+  - id: progress-percentage
+    branch: fix/progress-percentage
+    pr: 8
+    head: a620c3832d9a587624814a2f9c0dd9a566345c92
+    tags: [logic, tests]
+    description: "The app reports percentages inconsistent with the backend. Unifies the calculation and covers the no-lessons edge case."

@@ -123,6 +123,9 @@ Ground truth lives in `eval/ground_truth.yaml` (one entry per PR: `pr`, `expecte
     **let through** (`comment`, `approve`). `expected_decision: block` counts as correct if stopped.
     Measures whether the gate protects main.
 - Each eval run appends to `eval_history.jsonl`: model, prompt version, metrics, cost, latency.
+- **Regression gate** (`python -m harness`, `docs/EVALUATION.md`): uses the same matching, adds PR-level and
+  compliance metrics, and compares them with `eval/config/thresholds.yaml` and the production baseline. There,
+  a failed execution never counts as a correct decision.
 
 ## 8. Privacy and telemetry
 

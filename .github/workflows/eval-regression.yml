@@ -1,0 +1,92 @@
+# Regression evaluation of the reviewer itself (docs/EVALUATION.md, DECISIONS.md ADR-008).
+#
+#   deterministic   — tests and the no-LLM golden set. No secrets, runs on every relevant PR.
+#   llm-regression  — production model ×3 against thresholds and baseline. It runs the PR's reviewer code next
+#                     to the API key, so it waits for approval in the `llm-eval` environment: read the diff
+#                     before approving. Never runs for forks.
+name: eval-regression
+
+on:
+  pull_request:
+    paths:
+      - "reviewer/**"
+      - "harness/**"
+      - "eval/**"
+      - "tests/**"
+      - "requirements*.txt"
+      - ".github/workflows/eval-regression.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-regression-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  deterministic:
+    name: Evaluators + deterministic regression (no secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0  # the golden set is pinned by commit, on the PR branches
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: ruff check .
+      - run: pytest -q
+      - name: Run the golden set without the LLM
+        run: python -m harness run --models none --runs 1 --name "pr-${{ github.event.pull_request.number }}"
+      - name: Regression gate
+        run: python -m harness gate eval/reports/*--none.json --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: eval-deterministic
+          path: eval/reports/
+          if-no-files-found: ignore
+
+  llm-regression:
+    name: LLM regression (needs approval)
+    needs: deterministic
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: llm-eval
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-eval.txt
+      - name: Run the production model
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python -m harness run --models production --runs 3 --name "pr-${{ github.event.pull_request.number }}-${{ github.run_id }}"
+      - name: Regression gate
+        run: python -m harness gate eval/reports/*.json --summary "$GITHUB_STEP_SUMMARY"
+      - name: Publish to Langfuse (optional; failed evaluations too)
+        if: ${{ !cancelled() && vars.LANGFUSE_BASE_URL != '' }}
+        continue-on-error: true
+        env:
+          LANGFUSE_BASE_URL: ${{ vars.LANGFUSE_BASE_URL }}
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+          LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+        run: python -m harness publish eval/reports/*.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: eval-llm
+          path: eval/reports/
+          if-no-files-found: ignore

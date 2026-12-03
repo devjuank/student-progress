@@ -11,10 +11,10 @@ from pathlib import Path
 
 from reviewer.checks import MODELS_MODULE, PRIVACY_MODULE
 from reviewer.diff import PRContext
+from reviewer.providers import LiteLLMProvider, ModelProvider, _litellm_completion
 from reviewer.schema import Finding, validate
 
 DEFAULT_MODEL = "anthropic/claude-opus-5-5"
-MAX_TOKENS = 16000
 MAX_ATTEMPTS = 3
 CONTEXT_CHAR_BUDGET = 200_000
 STANDARDS_FILE = "TEAM-STANDARDS.md"
@@ -68,7 +68,11 @@ PROMPT_VERSION = hashlib.sha256((SYSTEM_PROMPT + REDACT_NOTES).encode()).hexdige
 
 
 class LLMReviewError(Exception):
-    """The LLM did not return valid findings after all attempts."""
+    """The LLM did not return valid findings after all attempts. `result` holds the usage spent."""
+
+    def __init__(self, message: str, result: "LLMResult | None" = None):
+        super().__init__(message)
+        self.result = result
 
 
 @dataclass
@@ -84,7 +88,10 @@ class LLMResult:
     dropped_findings: int = 0
     truncated_context: bool = False
     candidates_sent: int = 0
+    provider: str = ""
+    model_version: str | None = None
     stats: dict = field(default_factory=dict)
+    context_files: list[str] = field(default_factory=list)
 
 
 def _imported_app_modules(source: str) -> set[str]:
@@ -171,46 +178,35 @@ def parse_findings(text: str, known_files: set[str]) -> tuple[list[Finding], int
     return findings, dropped
 
 
-def _default_completion(**kwargs):
-    import litellm  # imported lazily: deterministic-only runs do not need it
-
-    return litellm.completion(**kwargs)
-
-
-def _cost(response) -> float | None:
-    try:
-        import litellm
-
-        return litellm.completion_cost(completion_response=response)
-    except Exception:  # unknown model pricing must not fail the review
-        return None
-
-
 def review(
     ctx: PRContext,
     diff_text: str,
     candidates: list[Finding],
     pr_description: str = "",
     repo: str = ".",
-    completion: Callable = _default_completion,
+    completion: Callable = _litellm_completion,
+    provider: ModelProvider | None = None,
 ) -> LLMResult:
-    model = os.environ.get("REVIEWER_MODEL", DEFAULT_MODEL)
+    """Reviews a PR. Without `provider`, the model comes from REVIEWER_MODEL."""
+    if provider is None:
+        provider = LiteLLMProvider(os.environ.get("REVIEWER_MODEL", DEFAULT_MODEL), completion=completion)
     # Standards come from the base: a PR must not be able to rewrite the rules it is judged by.
     standards = ctx.base(STANDARDS_FILE) or Path(repo, STANDARDS_FILE).read_text()
     messages, known_files, truncated = build_messages(ctx, diff_text, standards, candidates, pr_description)
-    result = LLMResult(findings=[], model=model, truncated_context=truncated, candidates_sent=len(candidates))
+    result = LLMResult(findings=[], model=provider.model_name(), provider=provider.provider_name(),
+                       truncated_context=truncated, candidates_sent=len(candidates),
+                       context_files=sorted(known_files))
     start = time.monotonic()
     last_error = ""
     for attempt in range(1, MAX_ATTEMPTS + 1):
         result.attempts = attempt
-        response = completion(model=model, messages=messages, max_tokens=MAX_TOKENS)
-        usage = getattr(response, "usage", None)
-        result.input_tokens += getattr(usage, "prompt_tokens", 0) or 0
-        result.output_tokens += getattr(usage, "completion_tokens", 0) or 0
-        cost = _cost(response)
-        if cost is not None:
-            result.cost_usd = (result.cost_usd or 0) + cost
-        text = response.choices[0].message.content or ""
+        generation = provider.generate(messages)
+        result.model_version = generation.model_version
+        result.input_tokens += generation.input_tokens
+        result.output_tokens += generation.output_tokens
+        if generation.cost_usd is not None:
+            result.cost_usd = (result.cost_usd or 0) + generation.cost_usd
+        text = generation.text
         try:
             result.findings, result.dropped_findings = parse_findings(text, known_files)
             break
@@ -222,7 +218,7 @@ def review(
             }]
     else:
         result.latency_s = time.monotonic() - start
-        raise LLMReviewError(f"invalid response after {MAX_ATTEMPTS} attempts: {last_error}")
+        raise LLMReviewError(f"invalid response after {MAX_ATTEMPTS} attempts: {last_error}", result)
     result.latency_s = time.monotonic() - start
     return result
 
@@ -231,5 +227,6 @@ def result_metadata(result: LLMResult) -> dict:
     """Telemetry-safe view of an LLM result: metadata only, no findings text."""
     data = asdict(result)
     data.pop("findings")
+    data.pop("context_files")
     data["llm_findings"] = len(result.findings)
     return data

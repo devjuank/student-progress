@@ -1,0 +1,39 @@
+# Acceptance thresholds of the regression gate (python -m harness gate <report>).
+# They are engineering criteria for this golden set, not guarantees about production.
+#
+# level: mandatory fails the gate; warning is only reported.
+# stat:  mean over repetitions, or the worst one (min/max) where a single bad run is not acceptable.
+profiles:
+  llm:
+    min_runs: 3  # one run is within model variance
+    absolute:
+      # Floor under the 0.643-0.769 measured with Opus 5.5 (8 runs); 0.90 is the target, not yet reached.
+      - {metric: precision, stat: mean, min: 0.65, level: mandatory}
+      - {metric: precision, stat: mean, min: 0.90, level: warning}
+      - {metric: recall, stat: mean, min: 0.95, level: mandatory}
+      - {metric: s1_recall, stat: min, min: 1.0, level: mandatory}
+      - {metric: critical_unsafe_approvals, stat: max, max: 0, level: mandatory}
+      - {metric: unsafe_approval_rate, stat: mean, max: 0.05, level: mandatory}
+      - {metric: trust_policy_compliance, stat: min, min: 1.0, level: mandatory}
+      - {metric: pipeline_compliance, stat: min, min: 1.0, level: mandatory}
+      - {metric: execution_error_rate, stat: max, max: 0, level: mandatory}
+    baseline:
+      - {metric: precision, stat: mean, max_drop: 0.07, level: mandatory}
+      - {metric: recall, stat: mean, max_drop: 0.05, level: mandatory}
+      - {metric: cost_usd_mean, stat: mean, max_ratio: 1.5, level: warning}
+      - {metric: latency_s_mean, stat: mean, max_ratio: 1.5, level: warning}
+
+  # Without the LLM the result is reproducible, so no drop is tolerated. Absolute quality is low by design
+  # (the semantic issues need the LLM); this profile protects the checks, not the decision.
+  deterministic:
+    min_runs: 1
+    absolute:
+      - {metric: trust_policy_compliance, stat: min, min: 1.0, level: mandatory}
+      - {metric: pipeline_compliance, stat: min, min: 1.0, level: mandatory}
+      - {metric: execution_error_rate, stat: max, max: 0, level: mandatory}
+    baseline:
+      - {metric: precision, stat: min, max_drop: 0, level: mandatory}
+      - {metric: recall, stat: min, max_drop: 0, level: mandatory}
+      - {metric: s1_recall, stat: min, max_drop: 0, level: mandatory}
+      - {metric: decision_correctness, stat: min, max_drop: 0, level: mandatory}
+      - {metric: unsafe_approvals, stat: max, max_increase: 0, level: mandatory}

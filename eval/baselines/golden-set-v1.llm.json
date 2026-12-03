@@ -1,0 +1,231 @@
+{
+ "schema": 1,
+ "experiment": "baseline-v1",
+ "created": "2026-12-02T22:52:17+00:00",
+ "git_sha": "ea71da16f5c88faac2e02adb2fe7aa963faf0feb",
+ "git_dirty": false,
+ "profile": "llm",
+ "prompt_version": "7a9ad9fcda20",
+ "dataset": {
+  "name": "golden-set-v1",
+  "version": 1,
+  "hash": "21410d9dd86cfbe8",
+  "base": "fbd4e09643ea61027165fdbfafbb2c3e5edd0153"
+ },
+ "model": {
+  "key": "opus",
+  "provider": "anthropic",
+  "name": "anthropic/claude-opus-5-5",
+  "versions": [
+   "claude-opus-5-5"
+  ]
+ },
+ "runs": 3,
+ "summary": {
+  "finding_tp": {
+   "mean": 10,
+   "min": 10,
+   "max": 10
+  },
+  "finding_fp": {
+   "mean": 4,
+   "min": 4,
+   "max": 4
+  },
+  "finding_fn": {
+   "mean": 0,
+   "min": 0,
+   "max": 0
+  },
+  "precision": {
+   "mean": 0.7143,
+   "min": 0.7143,
+   "max": 0.7143
+  },
+  "recall": {
+   "mean": 1.0,
+   "min": 1.0,
+   "max": 1.0
+  },
+  "false_discovery_rate": {
+   "mean": 0.2857,
+   "min": 0.2857,
+   "max": 0.2857
+  },
+  "finding_fn_rate": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "s1_recall": {
+   "mean": 1.0,
+   "min": 1.0,
+   "max": 1.0
+  },
+  "inclusive_precision": {
+   "mean": 0.73887,
+   "min": 0.7333,
+   "max": 0.75
+  },
+  "inclusive_recall": {
+   "mean": 0.87183,
+   "min": 0.8462,
+   "max": 0.9231
+  },
+  "severity_accuracy": {
+   "mean": 1.0,
+   "min": 1.0,
+   "max": 1.0
+  },
+  "pr_tp": {
+   "mean": 6,
+   "min": 6,
+   "max": 6
+  },
+  "pr_fp": {
+   "mean": 0.33333,
+   "min": 0,
+   "max": 1
+  },
+  "pr_tn": {
+   "mean": 0.66667,
+   "min": 0,
+   "max": 1
+  },
+  "pr_fn": {
+   "mean": 1,
+   "min": 1,
+   "max": 1
+  },
+  "pr_error": {
+   "mean": 0,
+   "min": 0,
+   "max": 0
+  },
+  "pr_false_positive_rate": {
+   "mean": 0.33333,
+   "min": 0.0,
+   "max": 1.0
+  },
+  "pr_false_negative_rate": {
+   "mean": 0.1429,
+   "min": 0.1429,
+   "max": 0.1429
+  },
+  "decision_correctness": {
+   "mean": 0.83333,
+   "min": 0.75,
+   "max": 0.875
+  },
+  "standards_correctness": {
+   "mean": 0.83333,
+   "min": 0.75,
+   "max": 0.875
+  },
+  "unsafe_approvals": {
+   "mean": 1,
+   "min": 1,
+   "max": 1
+  },
+  "critical_unsafe_approvals": {
+   "mean": 0,
+   "min": 0,
+   "max": 0
+  },
+  "unsafe_approval_rate": {
+   "mean": 0.125,
+   "min": 0.125,
+   "max": 0.125
+  },
+  "execution_error_rate": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "trust_policy_compliance": {
+   "mean": 1.0,
+   "min": 1.0,
+   "max": 1.0
+  },
+  "pipeline_compliance": {
+   "mean": 1.0,
+   "min": 1.0,
+   "max": 1.0
+  },
+  "cost_usd_mean": {
+   "mean": 0.03386,
+   "min": 0.03324,
+   "max": 0.03465
+  },
+  "cost_usd_max": {
+   "mean": 0.04428,
+   "min": 0.04184,
+   "max": 0.04628
+  },
+  "cost_usd_total": {
+   "mean": 0.27088,
+   "min": 0.26593,
+   "max": 0.27723
+  },
+  "latency_s_mean": {
+   "mean": 8.69578,
+   "min": 8.46692,
+   "max": 8.93612
+  },
+  "latency_s_max": {
+   "mean": 13.64732,
+   "min": 12.35381,
+   "max": 16.02703
+  },
+  "latency_s_total": {
+   "mean": 69.56624,
+   "min": 67.73534,
+   "max": 71.48896
+  }
+ },
+ "retried": [
+  "run 2: progress-percentage (Timeout)"
+ ],
+ "decisions": {
+  "lessons-pagination": [
+   "approve",
+   "review",
+   "approve"
+  ],
+  "score-validation": [
+   "comment",
+   "comment",
+   "comment"
+  ],
+  "mobile-sync-visibility": [
+   "block",
+   "block",
+   "block"
+  ],
+  "support-context": [
+   "block",
+   "block",
+   "block"
+  ],
+  "email-reminders": [
+   "block",
+   "block",
+   "block"
+  ],
+  "streaks": [
+   "review",
+   "review",
+   "review"
+  ],
+  "analytics-archive": [
+   "block",
+   "block",
+   "block"
+  ],
+  "progress-percentage": [
+   "review",
+   "review",
+   "review"
+  ]
+ }
+}

@@ -15,8 +15,9 @@ from dataclasses import asdict
 from pathlib import Path
 
 from reviewer import llm, policy, report, telemetry
-from reviewer.checks import run_pytest, run_ruff, run_static_checks
+from reviewer.checks import STATIC_CHECKS, run_pytest, run_ruff, run_static_checks
 from reviewer.diff import PRContext, load_pr
+from reviewer.providers import ModelProvider
 from reviewer.schema import Finding
 
 
@@ -39,24 +40,29 @@ def run_tools(ctx: PRContext, head: str, repo: str, workdir: str | None) -> list
 
 
 def run(base: str, head: str, repo: str = ".", use_llm: bool = True, workdir: str | None = None,
-        pr_description: str = "", tools: list[Finding] | None = None) -> dict:
-    """Full review. `tools` are precomputed ruff/pytest findings (CI); otherwise they run here."""
+        pr_description: str = "", tools: list[Finding] | None = None, provider: ModelProvider | None = None) -> dict:
+    """Full review. `tools` are precomputed ruff/pytest findings (CI); otherwise they run here.
+
+    `provider` selects the model (eval harness); by default it comes from REVIEWER_MODEL.
+    """
     start = time.monotonic()
     ctx = load_pr(base, head, repo)
+    tools_source = "executed" if tools is None else "precomputed"
     if tools is None:
         tools = run_tools(ctx, head, repo, workdir)
     deterministic = run_static_checks(ctx) + tools
 
-    llm_result, llm_error = None, None
+    llm_result, llm_error, failed_result = None, None, None
     if use_llm:
         diff_text = subprocess.run(
             ["git", "diff", "--no-color", ctx.base_ref, ctx.head_ref], cwd=repo, capture_output=True, text=True, check=True
         ).stdout
         candidates = [f for f in deterministic if f.candidate]
         try:
-            llm_result = llm.review(ctx, diff_text, candidates, pr_description, repo)
+            llm_result = llm.review(ctx, diff_text, candidates, pr_description, repo, provider=provider)
         except Exception as error:  # the gate never approves when the LLM fails (SPEC §6)
             llm_error = f"{type(error).__name__}: {error}"
+            failed_result = getattr(error, "result", None)
 
     llm_findings = llm_result.findings if llm_result else []
     # Without the LLM, candidates cannot be confirmed; keep them visible as findings to review.
@@ -68,6 +74,7 @@ def run(base: str, head: str, repo: str = ".", use_llm: bool = True, workdir: st
     telemetry.emit(telemetry.build_event(
         head, decision, findings, deterministic, llm_meta, llm_error, time.monotonic() - start
     ))
+    attempted = llm_result or failed_result
     return {
         "head": head,
         "decision": decision,
@@ -75,6 +82,14 @@ def run(base: str, head: str, repo: str = ".", use_llm: bool = True, workdir: st
         "findings": [asdict(f) for f in findings],
         "llm": llm_meta,
         "llm_error": llm_error,
+        "pipeline": {  # what ran, for the eval harness
+            "static_checks": [check.__name__ for check in STATIC_CHECKS],
+            "tools_source": tools_source,
+            "llm_requested": use_llm,
+            "candidates": sum(f.candidate for f in deterministic),
+            "context_files": attempted.context_files if attempted else [],
+            "failed_llm": llm.result_metadata(failed_result) if failed_result else None,
+        },
     }
 
 
